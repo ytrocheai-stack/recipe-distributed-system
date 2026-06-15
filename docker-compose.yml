@@ -1,0 +1,49 @@
+services:
+  mongodb:
+    image: mongo:7
+    container_name: recipe_mongodb
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  local_sentiment_service:
+    build: ./local_sentiment_service
+    container_name: local_sentiment_service
+    ports:
+      - "5001:5001"
+
+  gemini_sentiment_service:
+    build: ./gemini_sentiment_service
+    container_name: gemini_sentiment_service
+    ports:
+      - "5002:5002"
+    environment:
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.0-flash}
+
+  recipe_api:
+    build: ./recipe_api
+    container_name: recipe_api
+    ports:
+      - "5000:5000"
+    environment:
+      MONGO_URI: mongodb://mongodb:27017/recipes_db
+      LOCAL_SENTIMENT_URL: http://local_sentiment_service:5001/analyze
+      GEMINI_SENTIMENT_URL: http://gemini_sentiment_service:5002/analyze
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      local_sentiment_service:
+        condition: service_started
+      gemini_sentiment_service:
+        condition: service_started
+
+volumes:
+  mongo_data:
